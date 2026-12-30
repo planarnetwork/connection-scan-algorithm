@@ -41,14 +41,17 @@ export class ConnectionScanAlgorithm {
     }
 
     for (let c = firstArrivingAt(this.connections, departureTime); c < this.connections.length; c++) {
-      if (results.isFinished(c)) {
-        break;
-      }
-      if (running[this.connections.trip[c]] && results.isReachable(c) && results.isBetter(c)) {
-        const legs = results.setConnection(c);
+      if (running[this.connections.trip[c]]) {
+        // arrival times never fall, so it is enough to ask this of the connections that run
+        if (results.isFinished(c)) {
+          break;
+        }
+        if (results.isReachable(c) && results.isBetter(c)) {
+          const legs = results.setConnection(c);
 
-        if (legs !== 0) {
-          this.scanTransfers(results, this.connections.arrivalStation[c], legs);
+          if (legs !== 0) {
+            this.scanTransfers(results, this.connections.arrivalStation[c], legs);
+          }
         }
       }
     }
