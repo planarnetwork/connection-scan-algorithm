@@ -19,8 +19,8 @@ export class JourneyFactory {
   ) {}
 
   /**
-   * Extract a result for each destination in the list: its earliest arrival, in the fewest legs that
-   * arrive then.
+   * Extract a result for each destination in the list that the scan reached: its earliest arrival, in
+   * the fewest legs that arrive then, as far as the scan got before it stopped.
    */
   public getJourneys(index: ConnectionIndex, destinations: StopID[]): Journey[] {
     return destinations
@@ -57,11 +57,6 @@ export class JourneyFactory {
 
         station = transfers.origin[t];
         label = this.getLabel(index, station, setOff);
-
-        // walking from an origin is charged the interchange time its label does not have in it
-        if (label % levels === 0 && boardingTimes[label] + interchange[station] > setOff) {
-          label = this.getLabel(index, station, setOff, 1);
-        }
       }
       else {
         station = connections.departureStation[connection];
@@ -75,8 +70,8 @@ export class JourneyFactory {
   /**
    * The label of the fewest legs the station can be boarded at by the time in
    */
-  private getLabel(index: ConnectionIndex, station: StopIdx, time: Time, fewestLegs = 0): number {
-    let label = station * index.levels + fewestLegs;
+  private getLabel(index: ConnectionIndex, station: StopIdx, time: Time): number {
+    let label = station * index.levels;
 
     while (index.boardingTimes[label] > time) {
       label++;

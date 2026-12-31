@@ -2,7 +2,7 @@ import { type GTFSFeed, Service, type ServiceCalendar } from "@gb-transit/gtfs-l
 import { describe, expect, it } from "vitest";
 import type { TimetableLeg } from "../../../src/journey/Journey.js";
 import type { DepartAfterQuery } from "../../../src/query/DepartAfterQuery.js";
-import { allDays, gtfsOf, platforms, queryOver, st, trip, TUESDAY } from "../util.js";
+import { allDays, byOrigin, gtfsOf, platforms, queryOver, st, trip, TUESDAY, walk } from "../util.js";
 
 function query(overrides: Partial<GTFSFeed>): DepartAfterQuery {
   return queryOver(gtfsOf({ stops: platforms, ...overrides }));
@@ -72,6 +72,52 @@ describe("DepartAfterQuery", () => {
     expect(journeys.length).toBe(1);
     expect(tripsOf(journeys[0].legs)).toEqual(["late_after"]);
     expect(journeys[0].arrivalTime).toBe(86400 + 4200);
+  });
+
+  const early = trip("early", [st("A", 1000), st("C", 1200)]);
+  const first = trip("first", [st("A", 1000), st("B", 1010)]);
+  const second = trip("second", [st("B", 1020), st("D", 1050)]);
+
+  it("returns one journey to whichever destination is reached soonest", () => {
+    const journeys = query({ trips: [early, first, second] }).plan(["A"], ["C", "D"], TUESDAY, 900);
+
+    expect(journeys.map(journey => tripsOf(journey.legs))).toEqual([["first", "second"]]);
+  });
+
+  it("returns the destination reached in the fewest legs of those reached together", () => {
+    const direct = trip("direct", [st("A", 1000), st("C", 1050)]);
+    const journeys = query({ trips: [direct, first, second] }).plan(["A"], ["D", "C"], TUESDAY, 900);
+
+    expect(journeys.map(journey => journey.destination)).toEqual(["C"]);
+  });
+
+  it("does not walk from one destination to another", () => {
+    const journeys = query({ trips: [first], transfers: byOrigin(walk("B", "C", 1)) })
+      .plan(["A"], ["C", "B"], TUESDAY, 900);
+
+    expect(journeys.map(journey => journey.destination)).toEqual(["B"]);
+  });
+
+  it("boards at the last origin a train calls at and alights at the first destination", () => {
+    const through = trip("through", [st("A", 1000), st("B", 1010), st("C", 1030), st("D", 1040)]);
+    const [journey] = query({ trips: [through] }).plan(["A", "B"], ["D", "C"], TUESDAY, 900);
+
+    expect([journey.origin, journey.destination]).toEqual(["B", "C"]);
+  });
+
+  it("returns the same journey whatever order the stations are listed in", () => {
+    const trips = [trip("north", [st("A", 1000), st("C", 1100)]), trip("south", [st("B", 1000), st("D", 1100)])];
+
+    expect(query({ trips }).plan(["B", "A"], ["D", "C"], TUESDAY, 900))
+      .toEqual(query({ trips }).plan(["A", "B"], ["C", "D"], TUESDAY, 900));
+  });
+
+  it("does not take a station that is also an origin as a destination", () => {
+    const planner = query({ trips: [first] });
+
+    expect(planner.plan(["A"], ["A", "B"], TUESDAY, 900).map(journey => journey.destination)).toEqual(["B"]);
+    expect(planner.plan(["A"], ["A"], TUESDAY, 900)).toEqual([]);
+    expect(planner.plan([], ["B"], TUESDAY, 900)).toEqual([]);
   });
 
   it("asks the calendar for the local date when the UTC date is a day behind", () => {

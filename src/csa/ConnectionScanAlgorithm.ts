@@ -25,6 +25,10 @@ export class ConnectionScanAlgorithm {
 
   /**
    * Return an index of how each station was reached soonest in each number of legs.
+   *
+   * The scan stops as soon as the soonest any of the destinations can be reached is known, so only the
+   * earliest of the destinations' journeys can be relied on: another may not be the soonest to its
+   * station, or be missing.
    */
   public scan(
     origins: OriginDepartureTimes,
