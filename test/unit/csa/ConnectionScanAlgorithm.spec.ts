@@ -317,20 +317,15 @@ describe("ConnectionScanAlgorithm", () => {
     expect(legsOf(journey)).toEqual(["walk:A-B", "1:B-C"]);
   });
 
-  /**
-   * B sets off at 1001 and A at 1009, with ten minutes to change at A. Walking from B reaches A at
-   * 1006, so walking on from A can start at 1016 rather than 1019, in time for the train from E.
-   */
-  it("walks on through an origin reached from another before its interchange time is up", () => {
+  it("does not walk from one origin to another", () => {
     const gtfs = gtfsOf({
       trips: [trip("1", [st("E", 1020), st("F", 1100)])],
       transfers: byOrigin(walk("B", "A", 5), walk("A", "E", 3)),
       interchange: { A: 10 }
     });
     const csa = new ConnectionScanAlgorithm(gtfs, new ScanResultsFactory(gtfs));
-    const [journey] = new JourneyFactory(gtfs).getJourneys(csa.scan({ A: 1009, B: 1001 }, ["F"], 20260908, 2), ["F"]);
 
-    expect(legsOf(journey)).toEqual(["walk:B-A", "walk:A-E", "1:E-F"]);
+    expect(new JourneyFactory(gtfs).getJourneys(csa.scan({ A: 1009, B: 1001 }, ["F"], 20260908, 2), ["F"])).toEqual([]);
   });
 
 });

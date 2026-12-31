@@ -36,8 +36,8 @@ const NOT_BOARDABLE = 0;
  * again from a call it carried the passenger to still takes a leg more than staying aboard.
  *
  * An origin's departure time is only its label of no legs. A train can be boarded there at that time,
- * but walking out of it is charged the interchange time, so the origin may still be reached some other
- * way in time to walk on sooner, and its other labels are left for that.
+ * but walking out of it is charged the interchange time. A journey does not walk from one origin to
+ * start at another, so no footpath leads to an origin.
  *
  * Stations are held by index, and connections and footpaths by their index into the feed's, so
  * every question the scan asks of this is a few array reads.
@@ -48,9 +48,10 @@ export class ScanResults {
   private readonly interchange: Int32Array;
   private readonly levels: number;
   private readonly origins: StopIdx[] = [];
-  private readonly destinations: StopIdx[] = [];
+  private readonly isOrigin: Uint8Array;
   private readonly isDestination: Uint8Array;
-  private latestDestinationArrival: Time;
+  /** The soonest any destination is reached, which is when the scan can stop */
+  private soonestArrival: Time = -1;
 
   /**
    * The labels' boarding times and connections are only needed while the scan runs and until its
@@ -76,6 +77,7 @@ export class ScanResults {
     this.transfers = gtfs.transfers;
     this.interchange = gtfs.interchange;
     this.levels = maxLegs + 1;
+    this.isOrigin = new Uint8Array(gtfs.stopTable.size);
     this.isDestination = new Uint8Array(gtfs.stopTable.size);
 
     for (const code of Object.keys(origins)) {
@@ -83,21 +85,21 @@ export class ScanResults {
 
       if (origin !== UNKNOWN_STOP) {
         this.origins.push(origin);
+        this.isOrigin[origin] = 1;
         this.boardingTimes[origin * this.levels] = origins[code];
       }
     }
 
-    // a destination the feed does not have is one nothing can be waited for at
+    // an origin is already where it is, and a destination the feed does not have cannot be reached.
+    // With no destination left there is nothing to scan for.
     for (const code of destinations) {
       const destination = gtfs.stopTable.indexOf(code);
 
-      if (destination !== UNKNOWN_STOP) {
-        this.destinations.push(destination);
+      if (destination !== UNKNOWN_STOP && this.isOrigin[destination] === 0) {
         this.isDestination[destination] = 1;
+        this.soonestArrival = NOT_REACHED;
       }
     }
-
-    this.latestDestinationArrival = this.getLatestDestinationArrival();
   }
 
   /**
@@ -252,15 +254,20 @@ export class ScanResults {
     }
 
     if (this.isDestination[station] === 1) {
-      this.latestDestinationArrival = this.getLatestDestinationArrival();
+      this.soonestArrival = Math.min(this.soonestArrival, boardingTime - this.interchange[station]);
     }
   }
 
   /**
    * The footpath, walked from the station reached in the legs, reaches its destination sooner than in
-   * as many legs before, or at the same time in fewer legs than the last label
+   * as many legs before, or at the same time in fewer legs than the last label. One to an origin is
+   * never taken.
    */
   public isTransferBetter(t: number, legs: number): boolean {
+    if (this.isOrigin[this.transfers.destination[t]] === 1) {
+      return false;
+    }
+
     const boardingTime = this.getTransferBoardingTime(t, legs);
     const label = this.getTransferLabel(t, legs);
 
@@ -305,20 +312,6 @@ export class ScanResults {
     return setOff + this.transfers.duration[t] + this.interchange[this.transfers.destination[t]];
   }
 
-  private getLatestDestinationArrival(): Time {
-    let latest = this.destinations.length === 0 ? -1 : 0;
-
-    for (const destination of this.destinations) {
-      const row = destination * this.levels;
-      const boardingTime = this.boardingTimes[row + this.maxLegs];
-      const arrival = boardingTime === NOT_REACHED ? NOT_REACHED : boardingTime - this.interchange[destination];
-
-      latest = Math.max(latest, Math.min(arrival, this.boardingTimes[row]));
-    }
-
-    return latest;
-  }
-
   public getOrigins(): StopIdx[] {
     return this.origins;
   }
@@ -328,10 +321,10 @@ export class ScanResults {
   }
 
   /**
-   * Every destination has been reached before the connection arrives, so neither it nor any after
-   * it can arrive sooner, or at the same time on a trip the passenger is aboard or in fewer legs.
+   * A destination has been reached before the connection arrives, so neither it nor any after it can
+   * reach one sooner, or at the same time on a trip the passenger is aboard or in fewer legs.
    */
   public isFinished(c: Connection): boolean {
-    return this.connections.arrivalTime[c] > this.latestDestinationArrival;
+    return this.connections.arrivalTime[c] > this.soonestArrival;
   }
 }
