@@ -16,55 +16,45 @@ export class DepartAfterQuery {
   ) { }
 
   /**
-   * Plan a journey from any of the origins to any of the destinations on the given date and time: the
-   * one arriving soonest, in the fewest legs. Of those equal on both it is the one departing latest,
-   * then the one walking least. The order the stations are given in makes no difference.
-   *
-   * A journey does not walk from one origin to start at another, and ends at the first destination it
-   * reaches. A station in both lists is not a destination.
+   * Plan the best journey from any of the origins to any of the destinations on the given date and time. A station in
+   * both sets is only used as an origin.
    */
   public plan(origins: StopID[], destinations: StopID[], date: Date, time: Time): Journey[] {
-    const originTimes: OriginDepartureTimes = {};
-    // in an order of their own, so that which of two equal journeys is found does not depend on the
-    // order the caller listed the stations in
-    const ends = [...new Set(destinations)].filter(destination => !origins.includes(destination)).sort();
+    // sort the stations so the order they are given in doesn't affect the results
+    const sources = [...origins].sort();
+    const targets = [...new Set(destinations)].filter(destination => !origins.includes(destination)).sort();
 
-    if (origins.length === 0 || ends.length === 0) {
+    if (sources.length === 0 || targets.length === 0) {
       return [];
     }
 
-    for (const origin of [...origins].sort()) {
-      originTimes[origin] = time;
-    }
-
-    const results = this.csa.scan(originTimes, ends, this.getDateNumber(date), date.getDay() as DayOfWeek);
-    const journeys = this.getBest(this.resultsFactory.getJourneys(results, ends), time);
+    const originTimes: OriginDepartureTimes = Object.fromEntries(sources.map(origin => [origin, time]));
+    const results = this.csa.scan(originTimes, targets, this.getDateNumber(date), date.getDay() as DayOfWeek);
+    const journeys = this.getBest(this.resultsFactory.getJourneys(results, targets), time);
 
     // apply each filter to the results
     return this.filters.reduce((rs, filter) => filter.apply(rs), journeys);
   }
 
   /**
-   * The best of the journeys to each destination, or none if no destination was reached
+   * Return the journey with the earliest arrival, using the fewest legs, latest departure and then fewest walks as tie
+   * breakers
    */
-  private getBest(journeys: Journey[], departAfter: Time): Journey[] {
+  private getBest(journeys: Journey[], time: Time): Journey[] {
     return journeys
-      .map(journey => ({ journey, arrival: this.getArrival(journey, departAfter) }))
       .sort((a, b) =>
-        a.arrival - b.arrival
-        || a.journey.legs.length - b.journey.legs.length
-        || b.journey.departureTime - a.journey.departureTime
-        || this.countWalks(a.journey) - this.countWalks(b.journey)
+        this.getArrivalTime(a, time) - this.getArrivalTime(b, time)
+        || a.legs.length - b.legs.length
+        || b.departureTime - a.departureTime
+        || this.countWalks(a) - this.countWalks(b)
       )
-      .slice(0, 1)
-      .map(({ journey }) => journey);
+      .slice(0, 1);
   }
 
   /**
-   * A journey made only of walks with no opening hours has no times of its own, so it sets off when the
-   * query does.
+   * Journeys that can be walked at any time don't have an arrival time, so work it out from the time of the query
    */
-  private getArrival({ legs, arrivalTime }: Journey, departAfter: Time): Time {
+  private getArrivalTime({ legs, arrivalTime }: Journey, departAfter: Time): Time {
     return arrivalTime || legs.reduce((time, leg) => time + (leg as Transfer).duration, departAfter);
   }
 

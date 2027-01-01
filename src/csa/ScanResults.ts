@@ -23,24 +23,15 @@ const CALLS_PER_LEG = 1 << LEG_BITS;
 const NOT_BOARDABLE = 0;
 
 /**
- * Mutable object that stores how each station has been reached as the connections are being scanned.
+ * Mutable object that stores the earliest arrival and best connection at each station as the connections
+ * are being scanned.
  *
- * A station has a label for each number of legs rather than one for its earliest arrival: an arrival
- * a few minutes later in fewer legs can still make the same onward trip, and the journey on from it
- * then takes fewer legs. Each label is the soonest the passenger can board at the station having taken
- * at most that many legs, so a station's labels never get later as the legs go up, and a connection is
- * boarded from the fewest legs that are in time for it.
+ * Each station has a label for every number of legs, as a later arrival in fewer legs may still catch
+ * the same onward trip. A label holds the earliest time the passenger can board at the station having
+ * taken at most that many legs, so the labels of a station never get later as the number of legs goes up.
+ * The last label is for `maxLegs` or more, and the actual number is stored separately.
  *
- * The last label holds `maxLegs` legs or more, and keeps how many. Past `maxLegs` a later arrival in
- * fewer legs is not kept, but the earliest arrival still takes the fewest legs, and boarding a trip
- * again from a call it carried the passenger to still takes a leg more than staying aboard.
- *
- * An origin's departure time is only its label of no legs. A train can be boarded there at that time,
- * but walking out of it is charged the interchange time. A journey does not walk from one origin to
- * start at another, so no footpath leads to an origin.
- *
- * Stations are held by index, and connections and footpaths by their index into the feed's, so
- * every question the scan asks of this is a few array reads.
+ * The departure time of an origin is stored in its label for no legs.
  */
 export class ScanResults {
   private readonly connections: Connections;
@@ -54,12 +45,8 @@ export class ScanResults {
   private soonestArrival: Time = -1;
 
   /**
-   * The labels' boarding times and connections are only needed while the scan runs and until its
-   * journeys are read, so the factory gives every scan the same arrays, filled afresh. So are the trip
-   * arrivals, the earliest call each trip has carried the passenger to, and the trip boardings, the
-   * connection each trip is boarded from, and their ranks. Those are only read for a trip once it has
-   * carried the passenger, so need no clearing between scans, and nor do the legs of each station's
-   * last label, only read once the label is set.
+   * The arrays are reused by every scan. The factory resets the boarding times, connections and trip
+   * arrivals, the others are only read after they have been set.
    */
   constructor(
     gtfs: GtfsData & { transfers: DatedTransfers },
@@ -90,8 +77,7 @@ export class ScanResults {
       }
     }
 
-    // an origin is already where it is, and a destination the feed does not have cannot be reached.
-    // With no destination left there is nothing to scan for.
+    // if there are no destinations the scan is already finished
     for (const code of destinations) {
       const destination = gtfs.stopTable.indexOf(code);
 
@@ -103,15 +89,10 @@ export class ScanResults {
   }
 
   /**
-   * Once a trip has carried the passenger to a call, they are still aboard for any of its
-   * connections from there on. Boarding it is not the same: a trip only picking up at a later call
-   * has carried nobody to it.
+   * Returns true if the connection can be boarded, or the passenger is already on the trip.
    *
-   * A trip that can be boarded at more than one call is boarded where the passenger has taken the
-   * fewest legs to reach, and after that at the latest call. Boarding at the earliest call would
-   * have a passenger who passed a later call of the trip on the way ride back through it. Both are
-   * folded into one rank, lower being better, and kept per trip so that comparing against the
-   * current boarding reads nothing from the connections.
+   * A trip is boarded at the station reached in the fewest legs, and then at the latest call so that the
+   * passenger does not travel back through a station they have already been to. The rank combines both.
    */
   public isReachable(c: Connection): boolean {
     const trip = this.connections.trip[c];
@@ -139,7 +120,7 @@ export class ScanResults {
   }
 
   /**
-   * One leg more than the fewest the passenger can reach the connection's station in, in time for it
+   * Return the fewest legs that the connection can be boarded in, including the connection itself
    */
   private getBoardingLegs(c: Connection): number {
     const station = this.connections.departureStation[c];
@@ -160,8 +141,8 @@ export class ScanResults {
   }
 
   /**
-   * The connection reaches its station sooner than in as many legs before, or at the same time in
-   * fewer legs than the last label or on a trip the passenger stays aboard.
+   * Returns true if the connection arrives sooner than any other in the same number of legs. If it arrives
+   * at the same time it is better if it has fewer legs or avoids a change.
    */
   public isBetter(c: Connection): boolean {
     const legs = this.getLegs(c);
@@ -173,10 +154,8 @@ export class ScanResults {
   }
 
   /**
-   * Arriving at the same time in as many legs without changing is better than arriving on another
-   * trip. A vehicle that couples onto another runs as a trip of its own alongside both portions, so
-   * without this whichever of them was scanned first would have the passenger change at the coupling.
-   * A label reached as soon in fewer legs is not one this trip got to in as many.
+   * Returns true if the passenger can stay on the trip rather than change to the one currently stored. Trains
+   * that join run as a trip of their own alongside both portions, so they arrive at the same time.
    */
   private staysAboard(c: Connection, label: number, legs: number): boolean {
     const current = this.connectionIndex[label];
@@ -188,8 +167,7 @@ export class ScanResults {
   }
 
   /**
-   * The label was reached in the legs, rather than as soon in fewer. A label of one leg always was: the
-   * only label of fewer is an origin's departure.
+   * Returns true if the label was reached in the given number of legs, rather than copied from fewer legs
    */
   private isExactLegs(label: number, legs: number): boolean {
     const level = label % this.levels;
@@ -206,8 +184,7 @@ export class ScanResults {
   }
 
   /**
-   * Returns the legs the connection reaches its station in if that is sooner or in fewer legs than
-   * before, or 0 if it reaches it at the same time on a trip the passenger stays aboard
+   * Set the connection and return the number of legs it took, or 0 if the station was not reached any sooner
    */
   public setConnection(c: Connection): number {
     const legs = this.getLegs(c);
@@ -222,7 +199,7 @@ export class ScanResults {
   }
 
   /**
-   * The legs of the trip's boarding: its rank rounded up to whole legs
+   * Return the number of legs the trip was boarded in, which is its rank rounded up
    */
   private getLegs(c: Connection): number {
     return (this.tripBoardingRanks[this.connections.trip[c]] + CALLS_PER_LEG - 1) >> LEG_BITS;
@@ -237,8 +214,7 @@ export class ScanResults {
   }
 
   /**
-   * Label the station as reached in the legs, and in every number of legs more that it was not
-   * reached sooner in
+   * Set the label for the number of legs, and every label with more legs that is not already sooner
    */
   private reach(station: StopIdx, legs: number, boardingTime: Time, connection: Connection): void {
     const end = (station + 1) * this.levels;
@@ -259,9 +235,8 @@ export class ScanResults {
   }
 
   /**
-   * The footpath, walked from the station reached in the legs, reaches its destination sooner than in
-   * as many legs before, or at the same time in fewer legs than the last label. One to an origin is
-   * never taken.
+   * Returns true if the footpath arrives sooner than any other connection in the same number of legs, or at the
+   * same time in fewer. Journeys never walk to an origin.
    */
   public isTransferBetter(t: number, legs: number): boolean {
     if (this.isOrigin[this.transfers.destination[t]] === 1) {
@@ -280,9 +255,8 @@ export class ScanResults {
   }
 
   /**
-   * The footpath, walked from the station reached in the legs, is still how its destination was reached
-   * in the legs after it. Where the label was reached as soon in fewer legs, it was walked on from in
-   * those, and walking on from it again in more could go back and forth between two stations.
+   * Returns true if the footpath is the best way to reach its destination in the next number of legs. A label
+   * copied from fewer legs has already been scanned, and scanning it again could walk back and forth.
    */
   public isReachedByTransfer(t: number, legs: number): boolean {
     const label = this.getTransferLabel(t, legs);
@@ -306,9 +280,8 @@ export class ScanResults {
   }
 
   /**
-   * A footpath is charged the interchange time at both ends. An origin's label has none in it, as a
-   * train can be boarded there without it, so walking from an origin adds it. A footpath which is shut
-   * is waited for, and one which will not open again gives a time later than any.
+   * Return the time the passenger can board at the end of the footpath, waiting for it to open if necessary.
+   * Interchange time is added at both ends, an origin's label does not include it so it is added here.
    */
   private getTransferBoardingTime(t: number, legs: number): Time {
     const origin = this.transfers.origin[t];
@@ -327,8 +300,7 @@ export class ScanResults {
   }
 
   /**
-   * A destination has been reached before the connection arrives, so neither it nor any after it can
-   * reach one sooner, or at the same time on a trip the passenger is aboard or in fewer legs.
+   * Returns true once the connections arrive later than the best arrival at any destination
    */
   public isFinished(c: Connection): boolean {
     return this.connections.arrivalTime[c] > this.soonestArrival;
