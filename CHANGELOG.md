@@ -1,5 +1,40 @@
 # connection-scan-algorithm
 
+## 4.0.0
+
+### Major Changes
+
+- 8af4432: Plan a group of stations as one place.
+  
+  `DepartAfterQuery.plan` returned a journey to every destination. It now returns one: of the journeys
+  from any origin to any destination, the one arriving soonest in the fewest legs. To have a journey to
+  each destination, plan once per destination and join the results.
+  
+  - A station that is both an origin and a destination is not a destination.
+  - A journey does not walk from one origin to start at another, which it could before.
+  - The order the stations are listed in makes no difference.
+  
+  The scan stops as soon as any destination is reached, which is much faster for a group. After
+  `ConnectionScanAlgorithm.scan` with several destinations only the soonest of them can be relied on,
+  so `JourneyFactory.getJourneys` may leave out or return a later journey for the others.
+  
+  Queries between single stations return the same journeys.
+
+### Minor Changes
+
+- f67c179: Use a footpath only on the dates and within the hours it is open.
+  
+  A scan walked every link in `transfers.txt` on any date at any hour. It now walks those open on the
+  date it scans, and sets off on one between its `start_time` and `end_time`: where it is shut it waits
+  for it to open, that day or the next, after midnight only on a link open the next date too. A journey's
+  times allow for this. `transfersOn` gives the footpaths of a date, which `ScanResultsFactory.create`
+  now takes as its third argument. This needs `@gb-transit/gtfs-loader` 1.9.0.
+
+### Patch Changes
+
+- 6930a3f: Ask whether the scan has finished only of connections whose trip runs that day. Arrival times never
+  fall, so the journeys are the same, and a scan reads less of the connections it skips.
+
 ## 3.1.0
 
 ### Minor Changes
