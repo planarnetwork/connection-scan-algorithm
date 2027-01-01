@@ -1,9 +1,12 @@
-import { isCall, type StopID, type StopTime, type Time, type Trip } from "@gb-transit/gtfs-loader";
+import {
+  type DateNumber, getTransferHours, isCall, isOpenAllDay, type StopID, type StopTime, type Time, type Trip,
+  walkArrival, walkDeparture
+} from "@gb-transit/gtfs-loader";
 import type { ConnectionIndex } from "../csa/ConnectionScanAlgorithm.js";
 import type { GtfsData } from "../gtfs/GtfsLoader.js";
 import { type StopIdx, UNKNOWN_STOP } from "../gtfs/StopTable.js";
 import { type Connection, isTransferConnection, NO_CONNECTION, transferOf } from "./Connection.js";
-import { type AnyLeg, isTransfer, type Journey } from "./Journey.js";
+import { type AnyLeg, isTransfer, type Journey, type TimetableLeg, type Transfer } from "./Journey.js";
 
 /**
  * Creates journeys from the connection index created by the connection scan algorithm.
@@ -26,7 +29,7 @@ export class JourneyFactory {
     return destinations
       .map(d => this.getLegs(index, d))
       .filter((c): c is AnyLeg[] => c !== null)
-      .map(l => this.getJourney(l));
+      .map(legs => this.getJourney(legs, index.date ?? 0, this.getScanTime(index, legs[0].origin)));
   }
 
   /**
@@ -119,46 +122,44 @@ export class JourneyFactory {
     return this.gtfs.stations.get(stopTime.stop) ?? stopTime.stop;
   }
 
-  private getJourney(legs: AnyLeg[]): Journey {
+  /**
+   * The time the scan set off from an origin
+   */
+  private getScanTime(index: ConnectionIndex, origin: StopID): Time {
+    return index.boardingTimes[this.gtfs.stopTable.indexOf(origin) * index.levels];
+  }
+
+  /**
+   * The times leave out interchange times. A journey made only of footpaths has none unless one of them
+   * has opening hours, as it can be made whenever the passenger likes: with hours it departs when asked
+   * and arrives after any waiting.
+   */
+  private getJourney(legs: AnyLeg[], date: DateNumber, scanTime: Time): Journey {
+    const firstTrain = legs.findIndex(leg => !isTransfer(leg));
+    const lastTrain = legs.findLastIndex(leg => !isTransfer(leg));
+    let arrivalTime = 0;
+    let departureTime = 0;
+
+    if (firstTrain !== -1) {
+      const { stopTimes } = legs[lastTrain] as TimetableLeg;
+
+      arrivalTime = walkArrival(legs.slice(lastTrain + 1) as Transfer[], date, stopTimes[stopTimes.length - 1].arrivalTime);
+      departureTime = walkDeparture(
+        legs.slice(0, firstTrain) as Transfer[], date, (legs[firstTrain] as TimetableLeg).stopTimes[0].departureTime
+      );
+    }
+    else if (!(legs as Transfer[]).every(walk => isOpenAllDay(getTransferHours(walk, date)))) {
+      departureTime = scanTime;
+      arrivalTime = walkArrival(legs as Transfer[], date, scanTime);
+    }
+
     return {
       origin: legs[0].origin,
       destination: legs[legs.length - 1].destination,
-      arrivalTime: this.getArrivalTime(legs),
-      departureTime: this.getDepartureTime(legs),
+      arrivalTime,
+      departureTime,
       legs: legs
     };
-  }
-
-  private getDepartureTime(legs: AnyLeg[]): Time {
-    let transferDuration = 0;
-
-    for (const leg of legs) {
-      if (isTransfer(leg)) {
-        transferDuration += leg.duration;
-      }
-      else {
-        return leg.stopTimes[0].departureTime - transferDuration;
-      }
-    }
-
-    return 0;
-  }
-
-  private getArrivalTime(legs: AnyLeg[]): Time {
-    let transferDuration = 0;
-
-    for (let i = legs.length - 1; i >= 0; i--) {
-      const leg = legs[i];
-
-      if (isTransfer(leg)) {
-        transferDuration += leg.duration;
-      }
-      else {
-        return leg.stopTimes[leg.stopTimes.length - 1].arrivalTime + transferDuration;
-      }
-    }
-
-    return 0;
   }
 
 }

@@ -109,6 +109,15 @@ Footpaths and interchange times come from `transfers.txt`: a row from a stop bac
 interchange time at that station, and a row between two stations is a footpath. A station with no
 interchange time is one a change takes no time at.
 
+A footpath is used only on the dates `transfers.txt` allows, by the date searched.
+After midnight it must be open on the next date too.
+
+A footpath with a `start_time` and `end_time` can be set off on from the one to the other, which is
+checked when the passenger sets off, after the interchange time at the station walked from. One who
+is there when it is shut waits for it to open, that day or the next. Hours which leave out no more
+than a minute or two at midnight are no limit. The times a journey lists leave out interchange
+times: its walks are timed as for someone walking straight on.
+
 A footpath is charged the interchange time at both ends: at the station it starts from, and again at
 the station it reaches before a train can be boarded there.
 

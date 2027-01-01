@@ -1,5 +1,5 @@
 import type { StopID } from "@gb-transit/gtfs-loader";
-import type { GtfsData } from "../gtfs/GtfsLoader.js";
+import type { DatedTransfers, GtfsData } from "../gtfs/GtfsLoader.js";
 import { NO_CONNECTION } from "../journey/Connection.js";
 import type { OriginDepartureTimes } from "./ConnectionScanAlgorithm.js";
 import { NOT_CARRIED, NOT_REACHED, ScanResults } from "./ScanResults.js";
@@ -41,9 +41,13 @@ export class ScanResultsFactory {
    * results of the scan in progress can still be asked whether a connection is reachable, and the
    * connection index a scan returns is only good until the next scan starts.
    */
-  public create(origins: OriginDepartureTimes, destinations: StopID[]): ScanResults {
+  public create(
+    origins: OriginDepartureTimes,
+    destinations: StopID[],
+    transfers: DatedTransfers
+  ): ScanResults {
     return new ScanResults(
-      this.gtfs,
+      { ...this.gtfs, transfers },
       origins,
       destinations,
       this.maxLegs,

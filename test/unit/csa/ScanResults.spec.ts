@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { transfersOn } from "../../../src/gtfs/transfersOn.js";
 import { ScanResults } from "../../../src/csa/ScanResults.js";
 import { ScanResultsFactory } from "../../../src/csa/ScanResultsFactory.js";
 import { transferConnection } from "../../../src/journey/Connection.js";
@@ -301,7 +302,7 @@ describe("ScanResultsFactory", () => {
   it("creates a ScanResults object", () => {
     const gtfs = gtfsOf({});
 
-    expect(new ScanResultsFactory(gtfs).create({ A: 900 }, [])).toBeInstanceOf(ScanResults);
+    expect(new ScanResultsFactory(gtfs).create({ A: 900 }, [], transfersOn(gtfs.transfers, 20180101))).toBeInstanceOf(ScanResults);
   });
 
   it("needs room for at least one leg", () => {
