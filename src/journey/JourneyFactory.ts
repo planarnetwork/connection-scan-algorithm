@@ -129,37 +129,46 @@ export class JourneyFactory {
     return index.boardingTimes[this.gtfs.stopTable.indexOf(origin) * index.levels];
   }
 
-  /**
-   * The times leave out interchange times. A journey made only of footpaths has none unless one of them
-   * has opening hours, as it can be made whenever the passenger likes: with hours it departs when asked
-   * and arrives after any waiting.
-   */
   private getJourney(legs: AnyLeg[], date: DateNumber, scanTime: Time): Journey {
-    const firstTrain = legs.findIndex(leg => !isTransfer(leg));
-    const lastTrain = legs.findLastIndex(leg => !isTransfer(leg));
-    let arrivalTime = 0;
-    let departureTime = 0;
-
-    if (firstTrain !== -1) {
-      const { stopTimes } = legs[lastTrain] as TimetableLeg;
-
-      arrivalTime = walkArrival(legs.slice(lastTrain + 1) as Transfer[], date, stopTimes[stopTimes.length - 1].arrivalTime);
-      departureTime = walkDeparture(
-        legs.slice(0, firstTrain) as Transfer[], date, (legs[firstTrain] as TimetableLeg).stopTimes[0].departureTime
-      );
-    }
-    else if (!(legs as Transfer[]).every(walk => isOpenAllDay(getTransferHours(walk, date)))) {
-      departureTime = scanTime;
-      arrivalTime = walkArrival(legs as Transfer[], date, scanTime);
-    }
-
     return {
       origin: legs[0].origin,
       destination: legs[legs.length - 1].destination,
-      arrivalTime,
-      departureTime,
+      arrivalTime: this.getArrivalTime(legs, date, scanTime),
+      departureTime: this.getDepartureTime(legs, date, scanTime),
       legs: legs
     };
+  }
+
+  /**
+   * Set off in time to catch the first train. If there isn't one the walk starts at the time of the scan, or has no
+   * time at all if it can be made whenever the passenger likes.
+   */
+  private getDepartureTime(legs: AnyLeg[], date: DateNumber, scanTime: Time): Time {
+    const firstTrain = legs.findIndex(leg => !isTransfer(leg));
+
+    if (firstTrain === -1) {
+      return this.isAlwaysOpen(legs as Transfer[], date) ? 0 : scanTime;
+    }
+
+    const { stopTimes } = legs[firstTrain] as TimetableLeg;
+
+    return walkDeparture(legs.slice(0, firstTrain) as Transfer[], date, stopTimes[0].departureTime);
+  }
+
+  private getArrivalTime(legs: AnyLeg[], date: DateNumber, scanTime: Time): Time {
+    const lastTrain = legs.findLastIndex(leg => !isTransfer(leg));
+
+    if (lastTrain === -1) {
+      return this.isAlwaysOpen(legs as Transfer[], date) ? 0 : walkArrival(legs as Transfer[], date, scanTime);
+    }
+
+    const { stopTimes } = legs[lastTrain] as TimetableLeg;
+
+    return walkArrival(legs.slice(lastTrain + 1) as Transfer[], date, stopTimes[stopTimes.length - 1].arrivalTime);
+  }
+
+  private isAlwaysOpen(transfers: Transfer[], date: DateNumber): boolean {
+    return transfers.every(transfer => isOpenAllDay(getTransferHours(transfer, date)));
   }
 
 }

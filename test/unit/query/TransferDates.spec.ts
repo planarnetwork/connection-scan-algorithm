@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Transfer } from "@gb-transit/gtfs-loader";
-import { transfersOn } from "../../../src/gtfs/transfersOn.js";
+import { TransferCalendar } from "../../../src/gtfs/TransferCalendar.js";
 import { byOrigin, gtfsOf, legsOf, queryOver, st, trip, walk } from "../util.js";
 
 const weekend = { 0: true, 1: false, 2: false, 3: false, 4: false, 5: false, 6: true };
@@ -62,7 +62,7 @@ describe.each(Object.entries(queries))("transfers limited to some dates, plannin
 
 });
 
-describe("transfersOn", () => {
+describe("TransferCalendar", () => {
 
   it("walks on from the footpaths open on the date, skipping those shut", () => {
     const gtfs = walkThenTrain(
@@ -78,13 +78,15 @@ describe("transfersOn", () => {
   it("keeps the feed's own footpaths where all are open", () => {
     const { transfers } = walkThenTrain(walk("A", "B", 100));
 
-    expect(transfersOn(transfers, 20260908).origin).toBe(transfers.origin);
+    expect(new TransferCalendar(transfers).getTransfers(20260908).origin).toBe(transfers.origin);
   });
 
   it("filters once for a date", () => {
     const { transfers } = walkThenTrain({ ...walk("A", "B", 100), days: weekend });
 
-    expect(transfersOn(transfers, 20260908)).toBe(transfersOn(transfers, 20260908));
+    const calendar = new TransferCalendar(transfers);
+
+    expect(calendar.getTransfers(20260908)).toBe(calendar.getTransfers(20260908));
   });
 
 });

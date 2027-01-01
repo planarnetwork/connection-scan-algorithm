@@ -1,8 +1,8 @@
 import type { DateNumber, DayOfWeek, StopID, Time } from "@gb-transit/gtfs-loader";
 import { type Connections, firstArrivingAt } from "../gtfs/Connections.js";
-import type { DatedTransfers, GtfsData, Transfers } from "../gtfs/GtfsLoader.js";
-import { transfersOn } from "../gtfs/transfersOn.js";
+import type { DatedTransfers, GtfsData } from "../gtfs/GtfsLoader.js";
 import type { StopIdx } from "../gtfs/StopTable.js";
+import { TransferCalendar } from "../gtfs/TransferCalendar.js";
 import type { TripCalendar } from "../gtfs/TripCalendar.js";
 import type { ScanResults } from "./ScanResults.js";
 import type { ScanResultsFactory } from "./ScanResultsFactory.js";
@@ -12,7 +12,7 @@ import type { ScanResultsFactory } from "./ScanResultsFactory.js";
  */
 export class ConnectionScanAlgorithm {
   private readonly connections: Connections;
-  private readonly transfers: Transfers;
+  private readonly transferCalendar: TransferCalendar;
   private readonly calendar: TripCalendar;
 
   constructor(
@@ -20,16 +20,15 @@ export class ConnectionScanAlgorithm {
     private readonly resultsFactory: ScanResultsFactory
   ) {
     this.connections = gtfs.connections;
-    this.transfers = gtfs.transfers;
+    this.transferCalendar = new TransferCalendar(gtfs.transfers);
     this.calendar = gtfs.calendar;
   }
 
   /**
    * Return an index of how each station was reached soonest in each number of legs.
    *
-   * The scan stops as soon as the soonest any of the destinations can be reached is known, so only the
-   * earliest of the destinations' journeys can be relied on: another may not be the soonest to its
-   * station, or be missing.
+   * The scan stops as soon as the first destination has been reached, so the results for every other
+   * destination are incomplete.
    */
   public scan(
     origins: OriginDepartureTimes,
@@ -37,7 +36,7 @@ export class ConnectionScanAlgorithm {
     date: DateNumber,
     dow: DayOfWeek
   ): ConnectionIndex {
-    const transfers = transfersOn(this.transfers, date);
+    const transfers = this.transferCalendar.getTransfers(date);
     const results = this.resultsFactory.create(origins, destinations, transfers);
     const running = this.calendar.runningOn(date, dow);
     const departureTime = Math.min(...Object.values(origins));
@@ -66,14 +65,10 @@ export class ConnectionScanAlgorithm {
   }
 
   /**
-   * Walk every footpath out of a station whenever it is reached sooner in some number of legs than
-   * it was, not only the first time: a station first reached on foot is often then reached sooner by
-   * train, and the footpaths onwards from it have to start from the earlier time and count on from
-   * the legs it was reached in.
+   * Scan the footpaths of a station each time it is reached sooner, or in fewer legs.
    *
-   * Every footpath out of the station is taken before any is walked on from. Walking on from each as
-   * it is taken would walk on from a station reached through a neighbour, only to reach it sooner
-   * directly and walk on from it all over again.
+   * Every footpath from the station is set before continuing from any of them, otherwise a station may
+   * be scanned once via its neighbour and then again when it is reached directly.
    */
   private scanTransfers(results: ScanResults, transfers: DatedTransfers, origin: StopIdx, legs: number): void {
     const start = transfers.offsets[origin];
