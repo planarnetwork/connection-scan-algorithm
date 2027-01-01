@@ -1,6 +1,6 @@
 import {
   type GTFSFeed, type GTFSSource, type Interchange, loadGTFS, normalise, type StopID, type StopIndex,
-  type StopTime, type Trip
+  type StopTime, type TransferHours, type Trip
 } from "@gb-transit/gtfs-loader";
 import type { Transfer } from "../journey/Journey.js";
 import { ConnectionList, type Connections } from "./Connections.js";
@@ -144,6 +144,11 @@ export interface Transfers {
    * what a scan records it by
    */
   id?: Int32Array;
+}
+
+/** The footpaths of a date, with when each can be set off on */
+export interface DatedTransfers extends Transfers {
+  hours: TransferHours[];
 }
 
 /**

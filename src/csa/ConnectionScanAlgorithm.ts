@@ -1,6 +1,6 @@
 import type { DateNumber, DayOfWeek, StopID, Time } from "@gb-transit/gtfs-loader";
 import { type Connections, firstArrivingAt } from "../gtfs/Connections.js";
-import type { GtfsData, Transfers } from "../gtfs/GtfsLoader.js";
+import type { DatedTransfers, GtfsData, Transfers } from "../gtfs/GtfsLoader.js";
 import { transfersOn } from "../gtfs/transfersOn.js";
 import type { StopIdx } from "../gtfs/StopTable.js";
 import type { TripCalendar } from "../gtfs/TripCalendar.js";
@@ -62,7 +62,7 @@ export class ConnectionScanAlgorithm {
       }
     }
 
-    return results.getConnectionIndex();
+    return { ...results.getConnectionIndex(), date };
   }
 
   /**
@@ -75,7 +75,7 @@ export class ConnectionScanAlgorithm {
    * it is taken would walk on from a station reached through a neighbour, only to reach it sooner
    * directly and walk on from it all over again.
    */
-  private scanTransfers(results: ScanResults, transfers: Transfers, origin: StopIdx, legs: number): void {
+  private scanTransfers(results: ScanResults, transfers: DatedTransfers, origin: StopIdx, legs: number): void {
     const start = transfers.offsets[origin];
     const end = transfers.offsets[origin + 1];
 
@@ -113,6 +113,8 @@ export interface ConnectionIndex {
    * or where nothing reaches the station. Each is one leg.
    */
   connections: Int32Array;
+  /** The date scanned, whose footpath hours the labels were reached within */
+  date?: DateNumber;
 }
 
 /**

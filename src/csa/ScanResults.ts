@@ -1,6 +1,6 @@
-import type { StopID, Time } from "@gb-transit/gtfs-loader";
+import { setOffTime, type StopID, type Time } from "@gb-transit/gtfs-loader";
 import type { Connections } from "../gtfs/Connections.js";
-import type { GtfsData, Transfers } from "../gtfs/GtfsLoader.js";
+import type { DatedTransfers, GtfsData } from "../gtfs/GtfsLoader.js";
 import { type StopIdx, UNKNOWN_STOP } from "../gtfs/StopTable.js";
 import { type Connection, isChangeRequired, NO_CONNECTION, transferConnection } from "../journey/Connection.js";
 import type { ConnectionIndex, OriginDepartureTimes } from "./ConnectionScanAlgorithm.js";
@@ -44,7 +44,7 @@ const NOT_BOARDABLE = 0;
  */
 export class ScanResults {
   private readonly connections: Connections;
-  private readonly transfers: Transfers;
+  private readonly transfers: DatedTransfers;
   private readonly interchange: Int32Array;
   private readonly levels: number;
   private readonly origins: StopIdx[] = [];
@@ -62,7 +62,7 @@ export class ScanResults {
    * last label, only read once the label is set.
    */
   constructor(
-    gtfs: GtfsData,
+    gtfs: GtfsData & { transfers: DatedTransfers },
     origins: OriginDepartureTimes,
     destinations: StopID[],
     private readonly maxLegs: number,
@@ -307,11 +307,13 @@ export class ScanResults {
 
   /**
    * A footpath is charged the interchange time at both ends. An origin's label has none in it, as a
-   * train can be boarded there without it, so walking from an origin adds it.
+   * train can be boarded there without it, so walking from an origin adds it. A footpath which is shut
+   * is waited for, and one which will not open again gives a time later than any.
    */
   private getTransferBoardingTime(t: number, legs: number): Time {
     const origin = this.transfers.origin[t];
-    const setOff = this.boardingTimes[this.getLabel(origin, legs)] + (legs === 0 ? this.interchange[origin] : 0);
+    const ready = this.boardingTimes[this.getLabel(origin, legs)] + (legs === 0 ? this.interchange[origin] : 0);
+    const setOff = setOffTime(this.transfers.hours[t], ready);
 
     return setOff + this.transfers.duration[t] + this.interchange[this.transfers.destination[t]];
   }

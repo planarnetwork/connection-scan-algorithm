@@ -1,5 +1,5 @@
 import type { StopID } from "@gb-transit/gtfs-loader";
-import type { GtfsData, Transfers } from "../gtfs/GtfsLoader.js";
+import type { DatedTransfers, GtfsData } from "../gtfs/GtfsLoader.js";
 import { NO_CONNECTION } from "../journey/Connection.js";
 import type { OriginDepartureTimes } from "./ConnectionScanAlgorithm.js";
 import { NOT_CARRIED, NOT_REACHED, ScanResults } from "./ScanResults.js";
@@ -44,10 +44,10 @@ export class ScanResultsFactory {
   public create(
     origins: OriginDepartureTimes,
     destinations: StopID[],
-    transfers: Transfers = this.gtfs.transfers
+    transfers: DatedTransfers
   ): ScanResults {
     return new ScanResults(
-      transfers === this.gtfs.transfers ? this.gtfs : { ...this.gtfs, transfers },
+      { ...this.gtfs, transfers },
       origins,
       destinations,
       this.maxLegs,

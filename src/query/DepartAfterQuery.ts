@@ -1,6 +1,6 @@
 import type { DateNumber, DayOfWeek, StopID, Time } from "@gb-transit/gtfs-loader";
 import type { ConnectionScanAlgorithm, OriginDepartureTimes } from "../csa/ConnectionScanAlgorithm.js";
-import { type AnyLeg, isTransfer, type Journey, type TimetableLeg } from "../journey/Journey.js";
+import { isTransfer, type Journey, type Transfer } from "../journey/Journey.js";
 import type { JourneyFactory } from "../journey/JourneyFactory.js";
 import type { JourneyFilter } from "./JourneyFilter.js";
 
@@ -49,7 +49,7 @@ export class DepartAfterQuery {
    */
   private getBest(journeys: Journey[], departAfter: Time): Journey[] {
     return journeys
-      .map(journey => ({ journey, arrival: this.getArrival(journey.legs, departAfter) }))
+      .map(journey => ({ journey, arrival: this.getArrival(journey, departAfter) }))
       .sort((a, b) =>
         a.arrival - b.arrival
         || a.journey.legs.length - b.journey.legs.length
@@ -61,14 +61,11 @@ export class DepartAfterQuery {
   }
 
   /**
-   * When the last train arrives, plus the walks after it. A journey made only of walks has no times of
-   * its own, so it sets off when the query does.
+   * A journey made only of walks with no opening hours has no times of its own, so it sets off when the
+   * query does.
    */
-  private getArrival(legs: AnyLeg[], departAfter: Time): Time {
-    return legs.reduce(
-      (time, leg) => isTransfer(leg) ? time + leg.duration : (leg as TimetableLeg).stopTimes.at(-1)!.arrivalTime,
-      departAfter
-    );
+  private getArrival({ legs, arrivalTime }: Journey, departAfter: Time): Time {
+    return arrivalTime || legs.reduce((time, leg) => time + (leg as Transfer).duration, departAfter);
   }
 
   private countWalks(journey: Journey): number {

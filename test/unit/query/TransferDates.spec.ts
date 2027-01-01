@@ -75,10 +75,10 @@ describe("transfersOn", () => {
     expect(legsOf(journey)).toEqual(["walk:A-E", "walk:E-B", "t:B-C"]);
   });
 
-  it("gives the feed's own footpaths where all are open", () => {
+  it("keeps the feed's own footpaths where all are open", () => {
     const { transfers } = walkThenTrain(walk("A", "B", 100));
 
-    expect(transfersOn(transfers, 20260908)).toBe(transfers);
+    expect(transfersOn(transfers, 20260908).origin).toBe(transfers.origin);
   });
 
   it("filters once for a date", () => {

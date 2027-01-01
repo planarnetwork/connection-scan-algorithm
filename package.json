@@ -58,6 +58,6 @@
     "vitest": "^5.0.0"
   },
   "dependencies": {
-    "@gb-transit/gtfs-loader": "^1.8.0"
+    "@gb-transit/gtfs-loader": "^1.9.0"
   }
 }

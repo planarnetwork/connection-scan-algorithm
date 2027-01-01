@@ -2,6 +2,7 @@ import {
   type GTFSFeed, Service, type ServiceCalendar, type Stop, type StopID, type StopTime, type Time, type Transfer,
   type Trip
 } from "@gb-transit/gtfs-loader";
+import { transfersOn } from "../../src/gtfs/transfersOn.js";
 import { type ConnectionIndex, ConnectionScanAlgorithm } from "../../src/csa/ConnectionScanAlgorithm.js";
 import type { ScanResults } from "../../src/csa/ScanResults.js";
 import { ScanResultsFactory } from "../../src/csa/ScanResultsFactory.js";
@@ -150,7 +151,7 @@ export function labelOf(index: ConnectionIndex, gtfs: GtfsData, station: StopID,
 }
 
 export function resultsFor(gtfs: GtfsData, origins: Record<StopID, Time>, destinations: StopID[] = []): ScanResults {
-  return new ScanResultsFactory(gtfs).create(origins, destinations);
+  return new ScanResultsFactory(gtfs).create(origins, destinations, transfersOn(gtfs.transfers, 20180101));
 }
 
 /**
