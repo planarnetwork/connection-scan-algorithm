@@ -109,6 +109,8 @@ Footpaths and interchange times come from `transfers.txt`: a row from a stop bac
 interchange time at that station, and a row between two stations is a footpath. A station with no
 interchange time is one a change takes no time at.
 
+A footpath is used only on the dates `transfers.txt` allows, by the date searched even after midnight.
+
 A footpath is charged the interchange time at both ends: at the station it starts from, and again at
 the station it reaches before a train can be boarded there.
 

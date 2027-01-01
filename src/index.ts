@@ -15,6 +15,7 @@ export * from "./csa/ScanResultsFactory.js";
 export * from "./gtfs/Connections.js";
 export * from "./gtfs/GtfsLoader.js";
 export * from "./gtfs/StopTable.js";
+export * from "./gtfs/transfersOn.js";
 export * from "./gtfs/TripCalendar.js";
 
 export * from "./journey/Connection.js";

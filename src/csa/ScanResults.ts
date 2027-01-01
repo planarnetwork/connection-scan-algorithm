@@ -276,7 +276,7 @@ export class ScanResults {
   }
 
   public setTransfer(t: number, legs: number): void {
-    this.reach(this.transfers.destination[t], this.getLegsAfterWalking(legs), this.getTransferBoardingTime(t, legs), transferConnection(t));
+    this.reach(this.transfers.destination[t], this.getLegsAfterWalking(legs), this.getTransferBoardingTime(t, legs), this.getTransferConnection(t));
   }
 
   /**
@@ -287,7 +287,7 @@ export class ScanResults {
   public isReachedByTransfer(t: number, legs: number): boolean {
     const label = this.getTransferLabel(t, legs);
 
-    return this.connectionIndex[label] === transferConnection(t) && this.isExactLegs(label, legs + 1);
+    return this.connectionIndex[label] === this.getTransferConnection(t) && this.isExactLegs(label, legs + 1);
   }
 
   /**
@@ -295,6 +295,10 @@ export class ScanResults {
    */
   public getLegsAfterWalking(legs: number): number {
     return legs + 1;
+  }
+
+  private getTransferConnection(t: number): Connection {
+    return transferConnection(this.transfers.id?.[t] ?? t);
   }
 
   private getTransferLabel(t: number, legs: number): number {

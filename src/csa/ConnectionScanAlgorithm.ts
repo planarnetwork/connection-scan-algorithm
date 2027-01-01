@@ -1,6 +1,7 @@
 import type { DateNumber, DayOfWeek, StopID, Time } from "@gb-transit/gtfs-loader";
 import { type Connections, firstArrivingAt } from "../gtfs/Connections.js";
 import type { GtfsData, Transfers } from "../gtfs/GtfsLoader.js";
+import { transfersOn } from "../gtfs/transfersOn.js";
 import type { StopIdx } from "../gtfs/StopTable.js";
 import type { TripCalendar } from "../gtfs/TripCalendar.js";
 import type { ScanResults } from "./ScanResults.js";
@@ -36,12 +37,13 @@ export class ConnectionScanAlgorithm {
     date: DateNumber,
     dow: DayOfWeek
   ): ConnectionIndex {
-    const results = this.resultsFactory.create(origins, destinations);
+    const transfers = transfersOn(this.transfers, date);
+    const results = this.resultsFactory.create(origins, destinations, transfers);
     const running = this.calendar.runningOn(date, dow);
     const departureTime = Math.min(...Object.values(origins));
 
     for (const origin of results.getOrigins()) {
-      this.scanTransfers(results, origin, 0);
+      this.scanTransfers(results, transfers, origin, 0);
     }
 
     for (let c = firstArrivingAt(this.connections, departureTime); c < this.connections.length; c++) {
@@ -54,7 +56,7 @@ export class ConnectionScanAlgorithm {
           const legs = results.setConnection(c);
 
           if (legs !== 0) {
-            this.scanTransfers(results, this.connections.arrivalStation[c], legs);
+            this.scanTransfers(results, transfers, this.connections.arrivalStation[c], legs);
           }
         }
       }
@@ -73,9 +75,9 @@ export class ConnectionScanAlgorithm {
    * it is taken would walk on from a station reached through a neighbour, only to reach it sooner
    * directly and walk on from it all over again.
    */
-  private scanTransfers(results: ScanResults, origin: StopIdx, legs: number): void {
-    const start = this.transfers.offsets[origin];
-    const end = this.transfers.offsets[origin + 1];
+  private scanTransfers(results: ScanResults, transfers: Transfers, origin: StopIdx, legs: number): void {
+    const start = transfers.offsets[origin];
+    const end = transfers.offsets[origin + 1];
 
     for (let t = start; t < end; t++) {
       if (results.isTransferBetter(t, legs)) {
@@ -85,7 +87,7 @@ export class ConnectionScanAlgorithm {
 
     for (let t = start; t < end; t++) {
       if (results.isReachedByTransfer(t, legs)) {
-        this.scanTransfers(results, this.transfers.destination[t], results.getLegsAfterWalking(legs));
+        this.scanTransfers(results, transfers, transfers.destination[t], results.getLegsAfterWalking(legs));
       }
     }
   }

@@ -139,6 +139,11 @@ export interface Transfers {
   duration: Int32Array;
   /** The footpath as the feed gave it, which is what a journey returns */
   transfer: Transfer[];
+  /**
+   * Where these are only the footpaths open on a date, the number each has among them all, which is
+   * what a scan records it by
+   */
+  id?: Int32Array;
 }
 
 /**
